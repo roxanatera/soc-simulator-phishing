@@ -1,56 +1,5 @@
 # 🛡️ Práctica SOC Analyst — "Introduction to Phishing" (TryHackMe SOC Simulator)
 
-> Documento de estudio: qué es un SOC, qué hace un analista SOC y análisis de un caso práctico real de triaje de alertas de **phishing**, paso a paso y con capturas de pantalla.
-
----
-
-## 📑 Índice
-
-1. [¿Qué es un SOC?](#-qué-es-un-soc)
-2. [¿En qué consiste el trabajo de un SOC Analyst?](#-en-qué-consiste-el-trabajo-de-un-soc-analyst)
-3. [Herramientas usadas en esta práctica](#-herramientas-usadas-en-esta-práctica)
-4. [El caso práctico paso a paso (con capturas)](#-el-caso-práctico-paso-a-paso)
-5. [Lecciones aprendidas](#-lecciones-aprendidas)
-6. [Glosario rápido](#-glosario-rápido)
-7. [Ideas para ampliar este documento](#-ideas-para-ampliar-este-documento)
-
----
-
-## 🏢 ¿Qué es un SOC?
-
-Un **SOC** (*Security Operations Center* — Centro de Operaciones de Seguridad) es el equipo y la instalación centralizada que una organización usa para **vigilar, detectar, analizar y responder** a incidentes de ciberseguridad de forma continua, 24/7.
-
-Su misión es simple de decir y difícil de hacer: **detectar lo malicioso antes de que cause daño** y responder cuando ya lo está causando.
-
-Un SOC típico trabaja en niveles (tiers):
-
-| Nivel | Función |
-|-------|---------|
-| **Tier 1 — Triage** | Vigila la cola de alertas, las prioriza por severidad y hace la primera investigación (descartar falsos positivos). |
-| **Tier 2 — Investigación** | Profundiza en las alertas escaladas, correlaciona eventos y contiene incidentes. |
-| **Tier 3 — Hunting / IR** | Búsqueda proactiva de amenazas (threat hunting) y respuesta forense a incidentes graves. |
-
----
-
-## 👤 ¿En qué consiste el trabajo de un SOC Analyst?
-
-El analista SOC (normalmente Tier 1 para empezar) trabaja **dentro del SOC** y su día a día consiste en:
-
-- 🖥️ **Monitorizar constantemente la infraestructura** de la organización.
-- 📊 Analizar **patrones de tráfico** de red y **registros (logs)** de todo tipo de fuentes.
-- 🚨 Trabajar con las alertas generadas por las herramientas del SOC: **SIEM, IDS, IPS, XDR**, firewalls, pasarelas de correo, EDRs, etc.
-- 🧪 Hacer **triage** de cada alerta: investigarla, decidir si es un **true positive** (real) o un **false positive** (falsa alarma) y cerrarla con la justificación documentada.
-- ⬆️ **Escalar** al Tier 2/3 los incidentes que lo requieran, según su **severidad**.
-
-### Alertas más comunes que recibe un analista
-
-| Tipo de alerta | Ejemplo |
-|----------------|---------|
-| 🎣 **Phishing** | Correos con enlaces o adjuntos maliciosos (la más frecuente en el día a día). |
-| 🔑 **Accesos no autorizados** | Intentos de inicio de sesión fallidos, logins desde ubicaciones imposibles. |
-| ☠️ **Actividad maliciosa en endpoints** | Ejecución de malware, procesos sospechosos en un equipo. |
-| 🌐 **Tráfico anómalo de red** | Conexiones a dominios/IPs maliciosos, exfiltración de datos, tráfico fuera de horario. |
-
 ### 📋 Las 5 preguntas clave antes de tratar una alerta
 
 Para **cada alerta** el analista debe responder:
