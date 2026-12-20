@@ -1,4 +1,4 @@
-# Práctica SOC Analyst "Introduction to Phishing (TryHackMe SOC Simulator)
+# Práctica SOC Analyst Introduction to Phishing (TryHackMe SOC Simulator)
 
 ### 📋 Las 5 preguntas clave antes de tratar una alerta
 
