@@ -1,191 +1,203 @@
-# Práctica SOC Analyst Introduction to Phishing (TryHackMe SOC Simulator)
+# SOC Analyst — Triaje de alertas de phishing (SOC Simulator, TryHackMe)
 
-### 📋 Las 5 preguntas clave antes de tratar una alerta
+![TryHackMe SOC Simulator](https://img.shields.io/badge/plataforma-THM_SOC_Simulator-213547) ![SIEM](https://img.shields.io/badge/SIEM-Splunk-65a637) ![TI](https://img.shields.io/badge/TI-VirusTotal_|_urlscan.io_|_AbuseIPDB-394BAE) ![Veredicto](https://img.shields.io/badge/veredicto-1TP_|_1FP-brightgreen)
 
-Para **cada alerta** el analista debe responder:
-
-1. **¿Quién ha enviado el correo / generado el evento?** (remitente, IP de origen)
-2. **¿A quién se ha enviado?** (destinatario(s): ¿uno o toda la empresa?)
-3. **¿Cuándo se ha enviado?** (timestamp exacto — es lo que permite correlacionar en el SIEM)
-4. **¿Qué es lo que ha pasado?** (¿se hizo clic?, ¿el firewall bloqueó?, ¿llegó a ejecutarse algo?)
-5. **¿Por qué está saltando esta alerta?** (qué regla la disparó y si tiene sentido)
-
-Con eso se **trata la alerta según su severidad** (Low / Medium / High / Critical): una *High* de firewall puede exigir acción inmediata; una *Medium* de phishing permite una investigación más reposada… pero nunca se ignora.
+> Documentación de una sesión de triaje real en el **SOC Simulator de TryHackMe** (escenario *Introduction to Phishing*): qué es un SOC, qué hace un analista Tier 1, y la investigación completa de una campaña de phishing por spearphishing — de la alerta al cierre documentado, con SIEM (Splunk) y threat intelligence (VirusTotal, urlscan.io, AbuseIPDB).
 
 ---
 
-## 🧰 Herramientas usadas en esta práctica
+## 📌 Resumen ejecutivo
 
-| Herramienta | Papel en el SOC |
-|-------------|-----------------|
-| **TryHackMe SOC Simulator** | Entorno simulado de un SOC real (cola de alertas, SIEM, informes de caso). |
-| **Splunk Enterprise (SIEM)** | Centraliza y busca en los logs de todas las fuentes (email, firewall, endpoints). |
-| **VirusTotal** | Agrega el veredicto de **~90+ motores/vendors de seguridad** sobre URLs, dominios, IPs y ficheros. *Solo nos da información de lo que ya conocen los antivirus*: si nadie lo ha visto antes, puede salir limpio igualmente. |
-| **urlscan.io** | Escanea una URL de forma segura y te muestra qué carga realmente (redirecciones, recursos, captura de pantalla) sin abrir el enlace. |
-| **AbuseIPDB** | Base de datos colaborativa para comprobar si una **IP** ha sido reportada por actividad abusiva. |
+**Situación:** un empleado recibe un correo que suplanta a Microsoft con un enlace acortado `bit.ly`. Un host interno intenta acceder al enlace y el firewall lo bloquea. Dos alertas llegan a la cola del analista.
 
-> 💡 **Regla de oro del analista**: nunca confíes en una sola fuente. Cruza SIEM + VirusTotal + urlscan + AbuseIPDB antes de decidir si una alerta es TP o FP.
+**Qué hice:** triaje de las 5 alertas del turno, priorización por severidad, investigación del remitente, del enlace y del dominio con 4 fuentes cruzadas (Splunk, VirusTotal, urlscan.io, AbuseIPDB), verificación en el SIEM de quién envió/a quién/cuándo, y cierre documentado de las alertas.
+
+**Resultado:** 1 **True Positive** (phishing real: dominio typosquatting + enlace acortado malicioso suspendido por Bitly) y 1 **False Positive** (duplicado sin actividad nueva), ambos con informe de incidente con hora, entidades afectadas y justificación.
 
 ---
 
-## 🔍 El caso práctico paso a paso
+## 🧪 Indicadores de compromiso (IoCs)
 
-Escenario: **"Introduction to Phishing"**. Nosotros somos el analista Tier 1. La empresa recibe un correo que suplanta a *Microsoft* e incluye un enlace acortado `bit.ly`. Vamos a investigarlo.
+| Tipo | Valor | Notas |
+|------|-------|-------|
+| Dominio | `m1crosoftsupport.co` | **Typosquatting** de Microsoft ("m1**c**rosoft"). VT: 0/92 detecciones pero *community score −2*; no resuelve en DNS (AbuseIPDB). Dominio nuevo → bajo en los vendors. |
+| URL | `http://bit.ly/3sHkX3da12340` | Acortador que oculta el destino. **Bitly suspendió la cuenta** que lo creó. VT: 4/93. |
+| IP (destino del enlace) | `67.199.248.11` | Bitly (Google Cloud, US). |
+| IP (cuerpo del correo) | `102.89.222.143` | IP falsa de "inicio de sesión" que el phishing muestra (Lagos, Nigeria) — no verificada. |
+| Remitente | `no-reply@m1crosoftsupport.co` | Suplanta a Microsoft Account Security. |
+| Destinatario | `c.allen@thetrydaily.thm` | **Único** destinatario → ataque dirigido (spear phishing). |
+| Host interno | `10.20.2.17` | Intentó acceder al enlace; **bloqueado** por el firewall. |
 
-### 1️⃣ Vista general: el Dashboard
+## ⏱️ Timeline de la actividad (11/10/2026)
 
-El **Dashboard** resume el estado del turno: alertas totales, cerradas, y cuántas se cerraron como *True Positive* o *False Positive*.
+| Hora (local) | Evento |
+|--------------|--------|
+| **06:21:17** | Firewall bloquea acceso desde `10.20.2.17` a `bit.ly/3sHkX3da12340` (`Action: blocked`, regla *Blocked Websites*) → alerta **8816 (High)** |
+| **06:22:21** | Llega el correo de phishing a `c.allen` (remitente `no-reply@m1crosoftsupport.co`) → alertas **8817/8818 (Medium)** |
+| (mismo turno) | Investigación: VT + urlscan + 2 búsquedas en Splunk → cierres 8818 (TP) y 8817 (FP) con informe |
 
-![Dashboard del SOC Simulator](img/03-dashboard.png)
+> 🔎 *Observación de analista:* el evento de firewall (06:21:17) antecede al timestamp del correo (06:22:21) en los logs del simulador. En un caso real ese desfase obligaría a revisar relojes/NTP de las fuentes antes de fijar la secuencia causal — lo dejo anotado como hallazgo de calidad de datos.
 
-En nuestro escenario: **5 alertas** (3 de Phishing, 1 de Firewall) y 1 ya cerrada. La cola abierta ordenada por severidad marca la prioridad de trabajo.
+## 🎭 Mapeo MITRE ATT&CK
 
-### 2️⃣ La cola de alertas (Alert queue)
+| Técnica | Nombre | Evidencia en este caso |
+|---------|--------|------------------------|
+| **T1566.002** | Phishing: Spearphishing Link | Correo con enlace acortado a un solo destinatario |
+| **T1583.001** | Acquire Infrastructure: Domains | Dominio typosquatting `m1crosoftsupport.co` creado para la campaña |
 
-La **Alert queue** es la "bandeja de entrada" del analista. Cada alerta tiene **ID, regla que la disparó, severidad, tipo, fecha y estado** (*Awaiting action* / *Closed*). Se analiza primero la más severa.
+---
 
-![Lista de la cola de alertas](img/02-alert-queue-lista.png)
+## 🏢 Contexto: qué es un SOC y qué hace el analista
 
-Vemos:
-- **8816** — *Access to Blacklisted External URL Blocked by Firewall* — **High** 🔴 (prioritaria)
-- **8817, 8818** — *Inbound Email Containing Suspicious External Link* — **Medium** 🟠 (phishing)
-- **8814, 8815** — antiguas, una ya cerrada.
+Un **SOC** (*Security Operations Center*) es la unidad centralizada que **vigila, detecta, analiza y responde** a incidentes de ciberseguridad 24/7. El analista Tier 1:
 
-### 3️⃣ Anatomía de una alerta de phishing (8817/8818)
+- Monitoriza infraestructura y **patrones de tráfico**; trabaja sobre **SIEM, IDS, IPS, XDR**, registros y alertas.
+- Hace **triage**: prioriza por severidad, investiga, y decide si cada alerta es *true positive* o *false positive*.
+- **Escala** a Tier 2/3 según severidad y documenta todo.
 
-Al expandir una alerta de phishing vemos los metadatos del correo. Aquí es donde respondemos las **5 preguntas clave**:
+### Alertas más comunes de un turno
 
-![Detalle de la alerta 8817 en la cola](img/01-alert-queue-detalle-8817.png)
+| Tipo | Ejemplo |
+|------|---------|
+| 🎣 Phishing | Correos con enlaces/adjuntos maliciosos |
+| 🔑 Accesos no autorizados | Logins fallidos, inicios desde ubicaciones imposibles |
+| ☠️ Actividad maliciosa en endpoints | Malware, procesos sospechosos |
+| 🌐 Tráfico anómalo | Conexiones a dominios/IPs maliciosos, exfiltración |
 
-- **Remitente:** `no-reply@m1crosoftsupport.co` 🚨 (typosquatting: *"m1crosoft"* con un **1** en vez de Microsoft)
-- **Destinatario:** `c.allen@thetrydaily.thm`
-- **Asunto:** *"Unusual Sign-In Activity on Your Microsoft Account"* (urgencia falsa clásica)
-- **Timestamp:** `11/10/2026 06:22:21`
-- **Cuerpo:** falso aviso de login desde **Lagos, Nigeria**, IP `102.89.222.143`, con un enlace para "asegurar la cuenta".
+### Las 5 preguntas antes de tratar una alerta
 
-### 4️⃣ La alerta de firewall (8816): alguien hizo clic
+1. **¿Quién** ha enviado el correo / generado el evento?
+2. **¿A quién** se ha enviado? (¿1 usuario o toda la empresa?)
+3. **¿Cuándo** se ha enviado? (timestamp exacto para correlacionar en el SIEM)
+4. **¿Qué** ha pasado? (¿clic?, ¿bloqueo?, ¿ejecución?)
+5. **¿Por qué** está saltando esta alerta? (¿qué regla la disparó?)
 
-La alerta **High** nos dice algo importante: un usuario de la red interna **intentó acceder** al enlace del correo y el firewall lo bloqueó.
+Con las respuestas, se **trata la alerta según su severidad** y se documenta el cierre.
 
-![Detalle de la alerta 8816 - firewall](img/04-alerta-8816-firewall.png)
+---
 
-Datos clave:
-- **SourceIP:** `10.20.2.17` (máquina interna) → **DestinationIP:** `67.199.248.11` (bit.ly)
-- **URL:** `http://bit.ly/3sHkX3da12340` — un **acortador**, que oculta el destino real.
-- **Action:** `blocked` — el firewall actuó bien, pero hay que verificar que nadie llegó al destino.
+## 🔍 Investigación paso a paso
 
-> 🎣 Los acortadores (`bit.ly`) son el pan de cada día del phishing: esconden la URL final y evaden filtros.
+### 1. La cola de alertas — priorizar por severidad
 
-### 5️⃣ Investigación del enlace en VirusTotal
+Cinco alertas en el turno. Primero la **High** (8816), luego las Medium (8817/8818). La cola ordenada por severidad dicta el orden de trabajo.
 
-Pegamos la URL en **VirusTotal**:
+![Alert queue del SOC Simulator](img/02-alert-queue-lista.png)
 
-![Búsqueda de la URL en VirusTotal](img/05-virustotal-busqueda.png)
+### 2. Anatomía del correo de phishing — las 5 preguntas
 
-Resultado: **4/93 detecciones** — pocos antivirus lo marcan, pero alguno ya lo conoce.
+Al expandir la alerta, los metadatos responden todo: remitente `no-reply@m1crosoftsupport.co` (**typosquatting**: un "1" en vez de "i"), un único destinatario, asunto con **urgencia falsa** (*"Unusual Sign-In Activity"*), y un cuerpo que presiona para hacer clic en un enlace acortado.
 
-![Informe de VirusTotal antes de re-analizar](img/06-virustotal-antes-reanalyze.png)
+![Detalle de la alerta de phishing](img/01-alert-queue-detalle-8817.png)
 
-Detalle importante del flujo de trabajo: el informe era del análisis de hace **10 horas**. Como el sitio puede cambiar en horas, pulsamos **Reanalyze** para forzar un escaneo fresco:
+### 3. La alerta High de firewall — alguien hizo clic (o lo intentó)
 
-![Informe tras re-analizar, hace 5 minutos](img/07-virustotal-reanalyze.png)
+Un host interno (`10.20.2.17`) intentó resolver el enlace del correo. El firewall lo **bloqueó** — pero toca verificar que nadie llegó al destino.
 
-> ⏱️ **Lección**: en ciberseguridad la **frescura** de la información importa. Un informe de hace 10 horas puede estar desactualizado; siempre re-analiza lo sospechoso.
+![Detalle de la alerta 8816 del firewall](img/04-alerta-8816-firewall.png)
 
-### 6️⃣ Investigación del enlace en urlscan.io
+### 4. VirusTotal: pocos motores lo marcan (y lo que sabe ya caduca)
 
-**urlscan.io** visita la URL por nosotros (en sandbox) y nos enseña qué hay detrás:
+**4/93 detecciones** para la URL. El informe inicial databa de **hace 10 horas** — en phishing, un enlace puede cambiar en horas: **Reanalyze** antes de decidir nada.
 
-![Búsqueda del enlace en urlscan.io](img/08-urlscan-busqueda.png)
+![VirusTotal informe de la URL](img/06-virustotal-antes-reanalyze.png)
+![VirusTotal tras reanalizar](img/07-virustotal-reanalyze.png)
 
-Vemos el dominio `bit.ly` con muchos veredictos maliciosos *históricos del dominio* (normal: cualquiera puede acortar enlaces malos), y los **escaneos recientes de ESTA url concreta**.
+> ⚠️ VirusTotal solo agrega lo que los **vendors ya conocen**. Un dominio nuevo de phishing puede salir limpio — no es señal de seguridad.
 
-Las transacciones HTTP muestran la **cadena de redirección** y los recursos que carga:
+### 5. urlscan.io: ver el enlace sin abrirlo
 
-![Transacciones HTTP en urlscan.io](img/09-urlscan-http-transactions.png)
+urlscan visita la URL en sandbox. Las transacciones HTTP muestran la cadena de redirección y, en la captura, la confirmación clave:
 
-Y la captura de pantalla del destino lo confirma:
+![urlscan.io — transacciones HTTP](img/09-urlscan-http-transactions.png)
 
-![Bitly suspendido - captura de urlscan.io](img/10-urlscan-bitly-suspendido.png)
+![Bitly suspendido — captura de urlscan.io](img/10-urlscan-bitly-suspendido.png)
 
-> 🚫 *"This URL is no longer available because it was created by a **suspended account**"* — Bitly **suspendió la cuenta** que creó el enlace por violar su política de uso aceptable. Confirmación fuerte de que el enlace era malicioso.
+> 🚫 *"This URL is no longer available because it was created by a **suspended account**"* — Bitly suspendió el enlace por violación de su política de uso. Fuerte indicador de malicia.
 
-### 7️⃣ Correlación en el SIEM (Splunk): ¿alguien llegó a la URL?
+### 6. Splunk: correlacionar con los logs del SIEM
 
-Con la URL como IOC, buscamos en **Splunk** si algún equipo de la red intentó conectar:
+Con la URL como IOC, busco si algún host alcanzó el destino:
 
 ```spl
 URL="http://bit.ly/3sHkX3da12340"
 ```
 
-![Búsqueda de la URL en Splunk](img/11-splunk-busqueda-url.png)
+→ **1 evento**: el log del firewall a las 06:21:17 con `Action: blocked` desde `10.20.2.17`. Encaja con la alerta 8816: **el intento no tuvo éxito**.
 
-**1 evento**: el log del firewall a las `06:21:17` con `Action: blocked` desde `10.20.2.17`. Encaja exactamente con la alerta 8816 → el intento fue **bloqueado, sin éxito**.
+![Splunk — búsqueda por URL](img/11-splunk-busqueda-url.png)
 
-### 8️⃣ Verificación del remitente en Splunk
-
-Ahora el correo: buscamos por el remitente para saber **a cuánta gente le llegó**:
+Ahora el remitente, para dimensionar la campaña:
 
 ```spl
 sender="no-reply@m1crosoftsupport.co"
 ```
 
-![Búsqueda por remitente en Splunk](img/14-splunk-busqueda-sender.png)
+→ **1 evento** = **un solo destinatario**. No es una campaña masiva: es **spear phishing dirigido** a `c.allen`.
 
-**Solo 1 evento** → el correo fue **dirigido a un único destinatario** (`c.allen`): es un ataque de **spear phishing dirigido**, no una campaña masiva. Dato importante para el informe.
+![Splunk — búsqueda por remitente](img/14-splunk-busqueda-sender.png)
 
-### 9️⃣ Comprobando el dominio del remitente
+### 7. El dominio del remitente: "clean" no significa seguro
 
-Buscamos `m1crosoftsupport.co` en varias fuentes:
+Tres fuentes, tres señales indirectas de malicia:
 
-**AbuseIPDB** ni siquiera puede resolver el dominio:
+- **AbuseIPDB**: ni siquiera puede resolver `m1crosoftsupport.co`.
+  ![AbuseIPDB — dominio irresoluble](img/15-abuseipdb.png)
+- **urlscan.io**: 0 escaneos del dominio (nadie lo ha visto — muy nuevo).
+  ![urlscan.io — dominio sin historial](img/16-urlscan-dominio-sin-resultados.png)
+- **VirusTotal**: 0/92 detecciones… pero **community score −2** (la comunidad lo vota malicioso), y Google ya indexa análisis de campañas previas con ese dominio.
+  ![VirusTotal — dominio](img/17-virustotal-dominio.png)
+  ![VirusTotal — detalles del dominio](img/18-virustotal-dominio-detalles.png)
 
-![AbuseIPDB no resuelve el dominio](img/15-abuseipdb.png)
+### 8. Cierre y documentación
 
-**urlscan.io**: 0 resultados — nadie ha escaneado ese dominio:
+Con la evidencia completa, cierro y documento:
 
-![urlscan sin resultados para el dominio](img/16-urlscan-dominio-sin-resultados.png)
+**8818 → TRUE POSITIVE** (dominio typosquatting + urgencia falsa + enlace acortado suspendido + intento de acceso desde la red interna):
 
-**VirusTotal**: 0/92 detecciones, *"No security vendors flagged this domain as malicious"*… pero ojo al **Community Score: -2** (la comunidad lo ha votado negativamente):
-
-![Informe de VirusTotal del dominio](img/17-virustotal-dominio.png)
-
-Y en la pestaña **Details**, Google ya indexa artículos que documentan ese dominio en campañas de phishing contra Microsoft:
-
-![Detalles de VirusTotal: resultados de Google](img/18-virustotal-dominio-detalles.png)
-
-> 🎭 **Lección clave**: *"0 detecciones" no significa "seguro"*. Los dominios de phishing son **nuevos** y rotan rápido: los vendors tardan en etiquetarlos. Por eso miramos también señales indirectas (community score, resultados en buscadores, typosquatting).
-
-### 🔟 Cierre del caso: clasificar y documentar
-
-Llegados aquí, la evidencia es concluyente. Cerramos las alertas:
-
-**Alerta 8818 → TRUE POSITIVE** ✅ (phishing real: dominio typosquatting, urgencia falsa, enlace acortado malicioso ya suspendido):
-
-![Cierre de la 8818 como True Positive](img/12-cierre-8818-true-positive.png)
-
-Y rellenamos el **Informe de incidente** con: hora de la actividad, entidades afectadas y justificación:
-
+![Cierre 8818 como True Positive](img/12-cierre-8818-true-positive.png)
 ![Informe de incidente de la 8818](img/13-incident-report-8818.png)
 
-**Alerta 8817 → FALSE POSITIVE** ❌ — mismo remitente, pero en este caso el duplicado no aporta nueva actividad: el dominio ya está suspendido/irresoluble, el firewall bloqueó el acceso y solo hubo 1 evento dirigido a 1 usuario:
+**8817 → FALSE POSITIVE** (duplicado del mismo remitente sin actividad nueva; dominio suspendido/irresoluble; acceso bloqueado y verificado en el SIEM):
 
-![Cierre de la 8817 como False Positive](img/19-cierre-8817-false-positive.png)
-
+![Cierre 8817 como False Positive](img/19-cierre-8817-false-positive.png)
 ![Informe de incidente de la 8817](img/20-incident-report-8817.png)
 
-> 📝 **Por qué importa el informe**: en un SOC real cada cierre queda documentado. Un FP bien justificado hoy evita alertas ruido mañana; un TP documentado alimenta la detección futura (reglas, blocklists, training de usuarios).
+> 📝 Cada cierre documentado alimenta la detección futura: reglas, blocklists y formación de usuarios.
 
 ---
 
 ## 🎓 Lecciones aprendidas
 
-1. **El phishing empieza por el correo, pero el daño se mide en la red**: siempre cruza la alerta de email con los logs de firewall/proxy en el SIEM para ver si alguien hizo clic.
-2. **Los acortadores ocultan el destino**: resolverlos (urlscan/VirusTotal) antes de decidir nada.
-3. **Re-analiza en VirusTotal**: un informe de hace 10 horas no vale; VT solo refleja lo que los *vendors* ya conocen.
-4. **"Clean" ≠ "seguro"**: dominios de phishing nuevos pueden salir con 0 detecciones. Fíjate en el community score, el typosquatting y la inteligencia externa (AbuseIPDB, urlscan, buscadores).
-5. **Clasifica siempre TP/FP con justificación**: es lo que convierte una alerta cerrada en conocimiento para el SOC.
-6. **Documenta como si lo fuera a leer otra persona**: timestamps, IPs, entidades afectadas y por qué cerraste como cerraste.
+1. **El daño se mide en la red, no en la bandeja de entrada**: cruce siempre la alerta de email con firewall/proxy en el SIEM.
+2. **Los acortadores ocultan el destino** — resuélvelos con urlscan/VirusTotal antes de decidir.
+3. **Re-analiza en VirusTotal**: un informe de hace horas puede estar obsoleto.
+4. **"Clean" ≠ seguro**: dominios nuevos rotan rápido y los vendors tardan; mira *community score*, typosquatting y OSINT de apoyo.
+5. **Clasifica TP/FP con justificación** — una alerta cerrada mal es ruido mañana.
+6. **Documenta para otro analista**: timestamps, entidades afectadas y por qué cerraste como cerraste.
 
+## 🔧 Limitaciones y qué haría diferente
 
-*Documento elaborado por Julia — práctica "SOC Simulator: Introduction to Phishing" de TryHackMe, 10/11/2026.*
+- **Verificar la IP del cuerpo del correo** (`102.89.222.143`) en AbuseIPDB/Talos — pendiente en esta sesión (el dominio no resuelve, pero esa IP sí era consultable).
+- **Detonación controlada del destino real**: el enlace de Bitly estaba suspendido, así que no se pudo analizar la URL final detrás del acortador (con más tiempo: buscar la URL en escaneos históricos de urlscan).
+- **Calidad de datos**: revisar el desfase de timestamps firewall (06:21) vs. correo (06:22) — en producción, comprobar NTP.
+- **Alcance**: escenario guiado de simulador. El siguiente paso natural es analizar un `.eml` real (cabeceras SPF/DKIM/DMARC) — sala *Phishing Analysis* de THM.
+
+---
+
+## 📚 Glosario
+
+| Término | Significado |
+|---------|-------------|
+| **SOC** | Centro de Operaciones de Seguridad: vigilancia y respuesta 24/7. |
+| **SIEM** | Centraliza y correlaciona logs de toda la organización (ej. Splunk). |
+| **IDS / IPS** | Detecta (IDS) o bloquea además (IPS) tráfico malicioso. |
+| **XDR** | Detección y respuesta extendida: endpoints + red + identidad + correo. |
+| **IOC** | Indicador de compromiso: URL, IP, hash, dominio. |
+| **TP / FP** | True Positive (ataque real) / False Positive (falsa alarma). |
+| **Triaje** | Primera pasada sobre una alerta: priorizar e investigar. |
+| **Typosquatting** | Dominio que imita a otro cambiando caracteres (`m1crosoft` → `microsoft`). |
+
+---
+
+*Práctica: SOC Simulator — Introduction to Phishing (TryHackMe), sesión del 10/11/2026. Documentado por [Julia Roxana Natera](https://github.com/roxanatera).*
