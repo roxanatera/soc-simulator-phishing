@@ -187,40 +187,5 @@ Y rellenamos el **Informe de incidente** con: hora de la actividad, entidades af
 5. **Clasifica siempre TP/FP con justificación**: es lo que convierte una alerta cerrada en conocimiento para el SOC.
 6. **Documenta como si lo fuera a leer otra persona**: timestamps, IPs, entidades afectadas y por qué cerraste como cerraste.
 
----
-
-## 📚 Glosario rápido
-
-| Término | Significado |
-|---------|-------------|
-| **SOC** | Centro de Operaciones de Seguridad: equipo que vigila y responde a ciberataques 24/7. |
-| **SIEM** | *Security Information and Event Management*: centraliza y correlaciona logs de toda la organización (ej. Splunk). |
-| **IDS / IPS** | *Intrusion Detection/Prevention System*: detecta (IDS) o bloquea además (IPS) tráfico malicioso en la red. |
-| **XDR** | Detección y respuesta extendida: correlaciona endpoints, red, identidad y correo en una sola plataforma. |
-| **IOC** | *Indicator of Compromise*: evidencia técnica de un ataque (URL, IP, hash, dominio). |
-| **True Positive (TP)** | La alerta es un ataque real. |
-| **False Positive (FP)** | La alerta se disparó sin que existiera amenaza real. |
-| **Triage** | Primera pasada sobre una alerta: priorizar e investigar lo básico. |
-| **Typosquatting** | Dominio que imita a otro cambiando letras (`m1crosoft` → `microsoft`). |
-| **Escalado** | Pasar una alerta/incidente a un tier superior o a otro equipo. |
-
----
-
-## 💡 Ideas para ampliar este documento
-
-Cosas que le vendrían muy bien si quieres convertirlo en un README/portfolio más completo:
-
-1. **Diagrama del flujo de la alerta** con Mermaid (correo → SIEM → triage → VT/urlscan → TP/FP → informe).
-2. **Tabla de severidades** de tu SOC simulado (Low/Medium/High/Critical) con ejemplos de cada una y tiempos de respuesta esperados (SLA).
-3. **Mapeo a MITRE ATT&CK**: el phishing es la técnica `T1566`; el enlace acortado encaja en `T1566.002` (Spearphishing Link). Una sección "cómo encaja este caso en ATT&CK" da mucho nivel.
-4. **Pyramid of Pain**: explica qué IOC de este caso son fáciles de cambiar para el atacante (URL de bit.ly) y cuáles duelen más (TTPs).
-5. **Preguntas para autoevaluarte** al final (¿qué harías si el firewall NO hubiera bloqueado el enlace? ¿y si hubieran 500 destinatarios?).
-6. **Otras fuentes de Threat Intelligence** para ampliar: `AlienVault OTX`, `IBM X-Force`, `Whois`, `Shodan`, `GreyNoise`.
-7. **Versión en inglés** si lo vas a usar como portfolio (GitHub readme para reclutadores).
-8. **Capturas extra**: la página de la regla/playbook que disparó la alerta y el detalle del `content` del correo completo.
-9. **Enlaces a las salas de TryHackMe** relacionadas (Phishing Analysis, Intro to Cyber Defence) para quien quiera replicar el laboratorio.
-10. **Badge/logo del SOC Simulator** y una portada con el conteo de alertas resueltas, para darle aspecto de proyecto.
-
----
 
 *Documento elaborado por Julia — práctica "SOC Simulator: Introduction to Phishing" de TryHackMe, 10/11/2026.*
